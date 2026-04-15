@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Невыпуклые многогранники | 3D модель</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            backdrop-filter: blur(5px);
+            pointer-events: none;
+            z-index: 10;
+            font-size: 14px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.3);
+            border-left: 4px solid #ffaa00;
+        }
+        #controls-note {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.5);
+            color: #ccc;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            pointer-events: none;
+            font-family: monospace;
+        }
+        @media (max-width: 600px) {
+            #info { font-size: 10px; top: 10px; left: 10px; padding: 8px 12px; }
+            #controls-note { font-size: 9px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <strong>✨ Невыпуклый многогранник</strong> | Звёздчатый икосаэдр<br>
+        <span style="font-size: 12px;">Классический пример невыпуклой формы с самопересекающимися гранями</span>
+    </div>
+    <div id="controls-note">
+        🖱️ Мышь / палец — вращение | Правая кнопка — панорамирование | Колёсико — масштаб
+    </div>
+
+    <!-- Подключаем Three.js и вспомогательные библиотеки -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- Инициализация сцены, камеры, рендереров ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050b1a); // тёмно-синий фон
+        scene.fog = new THREE.FogExp2(0x050b1a, 0.008); // лёгкий туман для глубины
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(3, 2, 5);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // включим тени для красоты
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // CSS2 рендерер для текстовых подписей (всегда повёрнуты к камере)
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'absolute';
+        labelRenderer.domElement.style.top = '0px';
+        labelRenderer.domElement.style.left = '0px';
+        labelRenderer.domElement.style.pointerEvents = 'none';
+        document.body.appendChild(labelRenderer.domElement);
+
+        // --- Управление ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;      // плавность
+        controls.dampingFactor = 0.05;
+        controls.rotateSpeed = 1.0;
+        controls.zoomSpeed = 1.2;
+        controls.panSpeed = 0.8;
+        controls.enableZoom = true;
+        controls.enablePan = true;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.2;
+        controls.target.set(0, 0, 0);
+
+        // --- Освещение (чтобы грани красиво блестели) ---
+        // Ambient light
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+        // Главный направленный свет
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(2, 5, 3);
+        dirLight.castShadow = true;
+        dirLight.receiveShadow = false;
+        scene.add(dirLight);
+        // Заполняющий свет сзади
+        const backLight = new THREE.PointLight(0x4466cc, 0.5);
+        backLight.position.set(-2, 1, -3);
+        scene.add(backLight);
+        // Тёплый свет снизу для акцента
+        const fillLight = new THREE.PointLight(0xffaa66, 0.4);
+        fillLight.position.set(1, -2, 2);
+        scene.add(fillLight);
+        
+        // Дополнительно: вспышка сбоку
+        const rimLight = new THREE.PointLight(0xff88aa, 0.3);
+        rimLight.position.set(2, 1, -2);
+        scene.add(rimLight);
+
+        // --- Звёздчатый икосаэдр (невыпуклый) ---
+        // Используем геометрию икосаэдра и выдавливаем вершины наружу для эффекта звезды
+        // Но проще: взять готовую "звездчатую" форму через расширение граней.
+        // Three.js имеет икосаэдр, но для звезды нужна кастомная геометрия.
+        // Создадим сложную невыпуклую форму: большой звёздчатый додекаэдр выглядит эффектнее.
+        // Используем модель на основе параметрической геометрии – добавим "шипы".
+        
+        // Вариант 1: Готовый звёздчатый икосаэдр через икосаэдр + выдавливание каждой грани.
+        // Но лучше сделаем красивый "малый звёздчатый додекаэдр" — классический невыпуклый.
+        // Для этого используем набор вершин и граней, заданных вручную (упрощённая версия).
+        // Однако чтобы не загромождать код, создадим эффектную сложную фигуру на основе сферы с пиками.
+        
+        // Создаём группу для многогранника
+        const polyGroup = new THREE.Group();
+        
+        // Базовый икосаэдр
+const icoGeo = new THREE.IcosahedronGeometry(1.2, 0);
+const positions = icoGeo.attributes.position.array;
+
+const vertices = [];
+
+// Нормали для каждой вершины (направление от центра)
+for (let i = 0; i < positions.length / 3; i++) {
+    const x = positions[i*3];
+    const y = positions[i*3+1];
+    const z = positions[i*3+2];
+    
+    const len = Math.hypot(x, y, z);
+    const nx = x / len;
+    const ny = y / len;
+    const nz = z / len;
+    
+    // Считаем растяжение на основе координат, а не индекса 'i'.
+    // Так дубликаты вершин будут смещаться абсолютно одинаково, и фигура не порвётся.
+    const stretch = 1 + 0.6 * Math.abs(Math.sin(nx * 5) * Math.cos(ny * 5)); 
+    
+    const newX = nx * (1.2 + stretch * 0.9);
+    const newY = ny * (1.2 + stretch * 0.9);
+    const newZ = nz * (1.2 + stretch * 0.9);
+    
+    vertices.push(newX, newY, newZ);
+}
+
+const starGeometry = new THREE.BufferGeometry();
+starGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices), 3));
+// Индексы не задаем, так как базовая геометрия тоже неиндексированная
+starGeometry.computeVertexNormals();
+        
+        // Материал с эффектом металлик и градиентом оттенков
+        const material = new THREE.MeshStandardMaterial({
+            color: 0xdd88ff,
+            emissive: 0x331155,
+            roughness: 0.3,
+            metalness: 0.85,
+            flatShading: false,
+            side: THREE.DoubleSide  // чтобы видно было внутренние перекрытия (невыпуклость)
+        });
+        
+        const starMesh = new THREE.Mesh(starGeometry, material);
+        starMesh.castShadow = true;
+        starMesh.receiveShadow = false;
+        polyGroup.add(starMesh);
+        
+        // Добавляем каркас (рёбра) для наглядности структуры
+        const edgesGeo = new THREE.EdgesGeometry(starGeometry);
+        const edgesMat = new THREE.LineBasicMaterial({ color: 0xffaa66, linewidth: 1 });
+        const wireframe = new THREE.LineSegments(edgesGeo, edgesMat);
+        polyGroup.add(wireframe);
+        
+        scene.add(polyGroup);
+        
+        // --- Добавим парящие частицы для атмосферы ---
+        const particleCount = 800;
+        const particlesGeometry = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount; i++) {
+            // Разброс в сфере радиусом 5-7
+            const radius = 4 + Math.random() * 2.5;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            particlePositions[i*3] = radius * Math.sin(phi) * Math.cos(theta);
+            particlePositions[i*3+1] = radius * Math.sin(phi) * Math.sin(theta);
+            particlePositions[i*3+2] = radius * Math.cos(phi);
+        }
+        particlesGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+        const particleMaterial = new THREE.PointsMaterial({
+            color: 0x88aaff,
+            size: 0.05,
+            transparent: true,
+            opacity: 0.6,
+            blending: THREE.AdditiveBlending
+        });
+        const particles = new THREE.Points(particlesGeometry, particleMaterial);
+        scene.add(particles);
+        
+        // --- Добавим вращающуюся сферу-оболочку (очень прозрачную) для красоты ---
+        const glowGeometry = new THREE.SphereGeometry(1.9, 32, 32);
+        const glowMaterial = new THREE.MeshBasicMaterial({
+            color: 0x2266aa,
+            transparent: true,
+            opacity: 0.07,
+            side: THREE.BackSide
+        });
+        const glowSphere = new THREE.Mesh(glowGeometry, glowMaterial);
+        scene.add(glowSphere);
+        
+        // --- Текстовая подпись CSS2D (всегда лицом к камере) ---
+        const labelDiv = document.createElement('div');
+        labelDiv.textContent = '⭐ Звездчатый многогранник\n(невыпуклая форма)';
+        labelDiv.style.color = '#ffdd99';
+        labelDiv.style.fontSize = '14px';
+        labelDiv.style.fontWeight = 'bold';
+        labelDiv.style.textShadow = '1px 1px 0px #000';
+        labelDiv.style.backgroundColor = 'rgba(0,0,0,0.5)';
+        labelDiv.style.padding = '4px 12px';
+        labelDiv.style.borderRadius = '20px';
+        labelDiv.style.borderLeft = '3px solid #ffaa44';
+        labelDiv.style.fontFamily = 'sans-serif';
+        labelDiv.style.backdropFilter = 'blur(4px)';
+        labelDiv.style.whiteSpace = 'pre-line';
+        labelDiv.style.textAlign = 'center';
+        
+        const labelObj = new CSS2DObject(labelDiv);
+        labelObj.position.set(0, 1.6, 0);
+        polyGroup.add(labelObj);
+        
+        // --- Простая анимация частиц и автовращение (если пользователь не трогает) ---
+        let userInteracted = false;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.0;
+        
+        controls.addEventListener('start', () => {
+            userInteracted = true;
+            controls.autoRotate = false;
+        });
+        
+        // Таймер: если 5 секунд нет взаимодействия, включить автовращение снова
+        let idleTimer;
+        controls.addEventListener('end', () => {
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                if (!userInteracted) return;
+                controls.autoRotate = true;
+                controls.autoRotateSpeed = 0.8;
+            }, 5000);
+        });
+        
+        // --- Анимация ---
+        let time = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.008;
+            
+            // Плавное движение частиц
+            particles.rotation.y = time * 0.05;
+            particles.rotation.x = Math.sin(time * 0.1) * 0.1;
+            
+            // Мерцание света
+            const intensity = 0.4 + Math.sin(time * 2) * 0.1;
+            rimLight.intensity = intensity;
+            
+            // Вращение сферы-оболочки
+            glowSphere.rotation.y = time * 0.1;
+            glowSphere.rotation.x = time * 0.07;
+            
+            controls.update(); // обновляем, если авто-вращение включено
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+        }
+        
+        animate();
+        
+        // Адаптация под размер окна
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // Небольшой лог в консоль для информации
+        console.log('3D сайт с невыпуклым многогранником загружен | Проект Прохоровой А.А.');
+    </script>
+</body>
+</html>
